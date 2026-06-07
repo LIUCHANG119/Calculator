@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>计件工资管理系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#165DFF',
+                        secondary: '#36CFC9',
+                        success: '#52C41A',
+                        warning: '#FAAD14',
+                        danger: '#F5222D',
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .scrollbar-thin { scrollbar-width: thin; }
+            .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+            .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(156,163,175,0.5); border-radius: 3px; }
+            .nav-top-btn { @apply flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs whitespace-nowrap; }
+            .btn-primary { @apply bg-primary text-white px-3 py-1.5 rounded-md hover:bg-primary/90 text-sm; }
+            .btn-secondary { @apply bg-secondary text-white px-3 py-1.5 rounded-md hover:bg-secondary/90 text-sm; }
+            .btn-outline { @apply border border-gray-300 text-gray-700 px-3 py-1.5 rounded-md hover:bg-gray-50 text-sm; }
+            .input-field, .select-field { 
+                @apply border border-gray-300 rounded-md px-3 py-2 w-full focus:outline-none focus:ring-2 focus:ring-primary/50 text-center;
+            }
+            .table-cell { @apply px-4 py-3 border border-gray-200 text-sm; }
+            .table-header { @apply px-4 py-3 border border-gray-200 bg-gray-50 font-medium text-sm; }
+            select option { text-align: left !important; }
+            .quantity-input { text-align: right !important; }
+            .highlight { @apply bg-red-100 text-red-600 px-1 rounded; }
+            .employee-card-highlight { animation: highlight 1.5s ease-in-out; }
+            @keyframes highlight {
+                0% { box-shadow: 0 0 0 0 rgba(22, 93, 255, 0.4); }
+                50% { box-shadow: 0 0 0 8px rgba(22, 93, 255, 0.2); }
+                100% { box-shadow: 0 0 0 0 rgba(22, 93, 255, 0.4); }
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+    <!-- 顶部导航栏 -->
+    <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50 py-2">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-calculator text-primary text-xl"></i>
+                    <h1 class="text-lg font-bold text-gray-800">金山金矿计件管理系统</h1>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="btnAddEmployee" class="nav-top-btn btn-primary">
+                        <i class="fas fa-user-plus"></i><span>新增员工</span>
+                    </button>
+                    <button id="btnExportExcel" class="nav-top-btn btn-secondary">
+                        <i class="fas fa-file-export"></i><span>导出EXCEL</span>
+                    </button>
+                    <label for="fileImport" class="nav-top-btn btn-outline cursor-pointer">
+                        <i class="fas fa-file-import"></i><span>导入EXCEL</span>
+                    </label>
+                    <button id="btnSearch" class="nav-top-btn btn-outline">
+                        <i class="fas fa-search text-primary"></i><span>搜索员工</span>
+                    </button>
+                    <button id="btnResetData" class="nav-top-btn btn-outline">
+                        <i class="fas fa-refresh text-warning"></i><span>重置数据</span>
+                    </button>
+                    <button id="btnAddProject" class="nav-top-btn btn-outline">
+                        <i class="fas fa-cogs text-primary"></i><span>项目管理</span>
+                    </button>
+                </div>
+                <input type="file" id="fileImport" accept=".xlsx,.xls" class="hidden">
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-6">
+        <!-- 员工卡片区域 -->
+        <div id="employeeContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8"></div>
+
+        <!-- 项目汇总表格区域 -->
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-6">
+            <h2 class="text-lg font-semibold mb-4 flex items-center">
+                <i class="fas fa-table text-primary mr-2"></i>项目分类汇总表（所有已保存数据）
+            </h2>
+            <div class="border-b border-gray-200 mb-4">
+                <div class="flex space-x-4 overflow-x-auto scrollbar-thin pb-2">
+                    <button class="category-tab active px-4 py-2 border-b-2 border-primary text-primary font-medium" data-category="all">全部汇总</button>
+                    <button class="category-tab px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-category="掘进">掘进</button>
+                    <button class="category-tab px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-category="采矿">采矿</button>
+                    <button class="category-tab px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-category="铲运">铲运</button>
+                    <button class="category-tab px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-category="支护">支护</button>
+                    <button class="category-tab px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-category="其他">其他</button>
+                    <button class="category-tab px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-gray-700" data-category="扣款">扣款</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="table-header text-left min-w-[600px]">项目名称</th>
+                            <th class="table-header text-center">单位</th>
+                            <th class="table-header text-center">单价</th>
+                            <th class="table-header text-center">总工作量</th>
+                            <th class="table-header text-center">总金额</th>
+                            <th class="table-header text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="summaryTableBody">
+                        <tr><td colspan="6" class="table-cell text-center text-gray-500">暂无数据</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-4 p-4 bg-gray-50 rounded-md">
+                <div class="flex flex-wrap justify-between items-center">
+                    <div class="text-sm text-gray-600">统计时间：<span id="summaryTime">2024-01-01 00:00:00</span></div>
+                    <div class="flex space-x-6">
+                        <div class="text-right"><div class="text-sm text-gray-600">总项目数</div><div class="text-lg font-semibold text-primary" id="totalProjects">0</div></div>
+                        <div class="text-right"><div class="text-sm text-gray-600">总员工数</div><div class="text-lg font-semibold text-primary" id="totalEmployees">0</div></div>
+                        <div class="text-right"><div class="text-sm text-gray-600">总金额</div><div class="text-lg font-semibold text-success" id="totalAmount">¥0.00</div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200 py-4">
+        <div class="container mx-auto px-4 text-center text-gray-500 text-sm">
+            <p>© 金山金矿计件工资管理系统v5.0 | Design by LIUCHANG | 数据统计时间：<span id="footerTime">2024-01-01 00:00:00</span></p>
+        </div>
+    </footer>
+
+    <!-- 员工搜索弹窗 -->
+    <div id="searchModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-2xl mx-4">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold">员工搜索</h3>
+                <button class="close-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4">
+                <input type="text" id="searchInput" class="input-field mb-4" placeholder="输入员工姓名搜索...">
+                <div id="searchResult" class="max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 项目明细查看弹窗 -->
+    <div id="detailModal" class="fixed inset-0 bg-black/50 z-[70] hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold">项目员工明细数据</h3>
+                <button class="close-detail-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4 flex-grow overflow-y-auto">
+                <div id="detailListBox"></div>
+            </div>
+            <div class="p-4 border-t">
+                <button type="button" class="btn-outline close-detail-modal w-full">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增/编辑员工弹窗 -->
+    <div id="employeeModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-md mx-4">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold" id="employeeModalTitle">新增员工</h3>
+                <button class="close-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4">
+                <form id="employeeForm">
+                    <input type="hidden" id="employeeId">
+                    <div class="mb-4">
+                        <label class="block text-sm text-gray-700 mb-1 text-center">员工姓名</label>
+                        <input type="text" id="employeeName" class="input-field" placeholder="请输入员工姓名" required>
+                    </div>
+                    <div class="flex justify-end space-x-3">
+                        <button type="button" class="btn-outline close-modal">取消</button>
+                        <button type="submit" class="btn-primary">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增/编辑项目弹窗 -->
+    <div id="projectModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-3xl mx-4">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold">新增计件项目</h3>
+                <button class="close-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4">
+                <form id="projectForm">
+                    <input type="hidden" id="projectId">
+                    <input type="hidden" id="employeeIdForProject">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">项目分类</label>
+                            <select id="projectCategory" class="select-field" required>
+                                <option value="">请选择分类</option>
+                                <option value="掘进">掘进</option>
+                                <option value="采矿">采矿</option>
+                                <option value="铲运">铲运</option>
+                                <option value="支护">支护</option>
+                                <option value="其他">其他</option>
+                                <option value="扣款">扣款</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">工作地点</label>
+                            <select id="workLocation" class="select-field" required></select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">项目名称</label>
+                            <select id="projectName" class="select-field" required>
+                                <option value="">请先选择分类</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">单位</label>
+                            <input type="text" id="projectUnit" class="input-field" readonly>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">单价</label>
+                            <input type="number" id="projectPrice" class="input-field" readonly>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">工作量</label>
+                            <input type="number" id="projectQuantity" class="input-field quantity-input" step="0.0001" min="0" placeholder="0.0000" required>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button" class="btn-outline close-modal w-full">取消</button>
+                        <button type="submit" class="btn-primary w-full">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 项目管理弹窗 -->
+    <div id="manageProjectsModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-6xl mx-4 h-[80vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold">管理计件项目标准</h3>
+                <button class="close-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="flex-grow overflow-hidden flex">
+                <div class="w-56 border-r bg-gray-50 p-4 overflow-y-auto">
+                    <div class="mb-4">
+                        <button id="btnAddNewProjectStandard" class="btn-primary w-full text-sm">
+                            <i class="fas fa-plus"></i> 新增项目
+                        </button>
+                    </div>
+                    <div class="space-y-1">
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md bg-primary text-white text-sm" data-category="all">全部项目</button>
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200 text-sm" data-category="掘进">掘进</button>
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200 text-sm" data-category="采矿">采矿</button>
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200 text-sm" data-category="铲运">铲运</button>
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200 text-sm" data-category="支护">支护</button>
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200 text-sm" data-category="其他">其他</button>
+                        <button class="manage-project-tab w-full text-left px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200 text-sm" data-category="扣款">扣款</button>
+                        <button id="goLocationManage" class="w-full text-left px-3 py-2 rounded-md bg-danger text-white text-sm mt-2">地点管理</button>
+                    </div>
+                </div>
+                <div class="flex-grow overflow-y-auto p-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="font-medium">全部项目</h4>
+                        <div class="relative">
+                            <input type="text" id="projectSearch" class="input-field pl-10 w-80" placeholder="搜索项目...">
+                            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="table-header text-left w-1/2">项目名称</th>
+                                    <th class="table-header text-center w-1/8">单位</th>
+                                    <th class="table-header text-center w-1/8">单价</th>
+                                    <th class="table-header text-center w-1/8">分类</th>
+                                    <th class="table-header text-center w-1/8">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="manageProjectsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 地点管理弹窗 -->
+    <div id="locationManageModal" class="fixed inset-0 bg-black/50 z-[60] hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-lg mx-4">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold">工作地点管理</h3>
+                <button class="close-location-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4">
+                <div class="flex gap-2 mb-4">
+                    <input type="text" id="newLocationName" class="input-field" placeholder="输入新地点名称">
+                    <button id="addNewLocationBtn" class="btn-primary whitespace-nowrap">新增地点</button>
+                </div>
+                <div id="locationListBox" class="max-h-60 overflow-y-auto border rounded-md"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 编辑项目标准弹窗 -->
+    <div id="editProjectStandardModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg shadow-lg w-full max-w-md mx-4">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-semibold" id="editProjectModalTitle">编辑项目标准</h3>
+                <button class="close-modal text-gray-500"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4">
+                <form id="editProjectStandardForm">
+                    <input type="hidden" id="editProjectId">
+                    <div class="mb-4">
+                        <label class="block text-sm text-gray-700 mb-1 text-center">项目分类</label>
+                        <select id="editProjectCategory" class="select-field" required>
+                            <option value="掘进">掘进</option>
+                            <option value="采矿">采矿</option>
+                            <option value="铲运">铲运</option>
+                            <option value="支护">支护</option>
+                            <option value="其他">其他</option>
+                            <option value="扣款">扣款</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm text-gray-700 mb-1 text-center">项目名称</label>
+                        <input type="text" id="editProjectName" class="input-field" required>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">单位</label>
+                            <input type="text" id="editProjectUnit" class="input-field" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-700 mb-1 text-center">单价</label>
+                            <input type="number" id="editProjectPrice" class="input-field" step="0.01" min="0" required>
+                        </div>
+                    </div>
+                    <div class="flex justify-end space-x-3">
+                        <button type="button" class="btn-outline close-modal">取消</button>
+                        <button type="submit" class="btn-primary">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 消息提示 -->
+    <div id="toast" class="fixed top-4 right-4 px-6 py-3 rounded-md shadow-lg transition-all duration-300 z-50 translate-x-full hidden"></div>
+
+    <script>
+        // 全局数据
+        const appData = {
+            projectStandards: [],
+            employees: [],
+            activeCategory: 'all',
+            locationList: ["-9m327线","-8m331线","-168m329线","-167m325线","-167m329线","-166m329线","-96m313线"]
+        };
+        let currentDetailGroup = null;
+        let globalIdCounter = Date.now();
+
+        // 工具函数
+        function escapeHtml(s){
+            if(!s) return '';
+            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+        function highlightText(text, keyword){
+            if(!keyword) return escapeHtml(text);
+            const reg = new RegExp(`(${keyword})`, 'gi');
+            return escapeHtml(text).replace(reg, '<span class="highlight">$1</span>');
+        }
+        function showToast(msg, type="success"){
+            const toast = document.getElementById('toast');
+            toast.className = `fixed top-4 right-4 px-6 py-3 rounded-md shadow-lg transition-all duration-300 z-50 ${type==='success'?'bg-green-500 text-white':'bg-red-500 text-white'}`;
+            toast.innerText = msg;
+            toast.classList.remove('hidden','translate-x-full');
+            setTimeout(()=>{
+                toast.classList.add('translate-x-full');
+                setTimeout(()=>toast.classList.add('hidden'), 350);
+            }, 2000);
+        }
+        function updateTimeDisplay(){
+            const now = new Date();
+            const t = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+            document.getElementById('summaryTime').innerText = t;
+            document.getElementById('footerTime').innerText = t;
+        }
+        function saveData(){
+            localStorage.setItem('wageData', JSON.stringify(appData));
+        }
+        function loadSavedData(){
+            const d = localStorage.getItem('wageData');
+            if(d) Object.assign(appData, JSON.parse(d));
+            renderEmployeeCards();
+            updateSummary();
+        }
+        function loadProjectStandards(){
+            if(appData.projectStandards.length === 0){
+                appData.projectStandards = [
+                {id:1,category:'掘进',project:'一类岩性-28钻、光面爆破平巷（坡度＜8°）-2.6*2.6-6.278㎡',unit:'元/米',price:578},
+                {id:2,category:'掘进',project:'一类岩性-28钻、光面爆破平巷（坡度＜8°）-3.0*3.0-8.358㎡',unit:'元/米',price:622.36},
+                {id:3,category:'掘进',project:'一类岩性-28钻、光面爆破平巷（坡度＜8°）-3.2*3.0-8.874㎡',unit:'元/米',price:643},
+                {id:4,category:'掘进',project:'一类岩性-28钻、光面爆破平巷（坡度＜8°）-3.2*3.2-9.996㎡',unit:'元/米',price:687.88},
+                {id:5,category:'掘进',project:'一类岩性-28钻、光面爆破平巷（坡度＜8°）-3.6*3.6-12.288㎡',unit:'元/米',price:742},
+                {id:6,category:'掘进',project:'一类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-2.6*2.6-6.278㎡',unit:'元/米',price:600},
+                {id:7,category:'掘进',project:'一类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.0*3.0-8.358㎡',unit:'元/米',price:644.36},
+                {id:8,category:'掘进',project:'一类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.2*3.0-8.874㎡',unit:'元/米',price:665},
+                {id:9,category:'掘进',project:'一类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.2*3.2-9.996㎡',unit:'元/米',price:709.88},
+                {id:10,category:'掘进',project:'一类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.6*3.6-12.288㎡',unit:'元/米',price:764},
+                {id:11,category:'掘进',project:'一类岩性-28钻平巷（坡度＜8°）-2.6*2.6-6.278㎡',unit:'元/米',price:535},
+                {id:12,category:'掘进',project:'一类岩性-28钻平巷（坡度＜8°）-3.0*3.0-8.358㎡',unit:'元/米',price:574.36},
+                {id:13,category:'掘进',project:'一类岩性-28钻平巷（坡度＜8°）-3.2*3.0-8.874㎡',unit:'元/米',price:595},
+                {id:14,category:'掘进',project:'一类岩性-28钻平巷（坡度＜8°）-3.2*3.2-9.996㎡',unit:'元/米',price:639.88},
+                {id:15,category:'掘进',project:'一类岩性-28钻平巷（坡度＜8°）-3.6*3.6-12.288㎡',unit:'元/米',price:686},
+                {id:16,category:'掘进',project:'一类岩性-28钻斜坡道（8°≤坡度＜12°）-2.6*2.6-6.278㎡',unit:'元/米',price:555},
+                {id:17,category:'掘进',project:'一类岩性-28钻斜坡道（8°≤坡度＜12°）-3.0*3.0-8.358㎡',unit:'元/米',price:594.36},
+                {id:18,category:'掘进',project:'一类岩性-28钻斜坡道（8°≤坡度＜12°）-3.2*3.0-8.874㎡',unit:'元/米',price:615},
+                {id:19,category:'掘进',project:'一类岩性-28钻斜坡道（8°≤坡度＜12°）-3.2*3.2-9.996㎡',unit:'元/米',price:659.88},
+                {id:20,category:'掘进',project:'一类岩性-28钻斜坡道（8°≤坡度＜12°）-3.6*3.6-12.288㎡',unit:'元/米',price:706},
+                {id:21,category:'掘进',project:'一类岩性-28钻天井、地井、斜天井（坡度≥45°）-3.6*3.6-12.288㎡',unit:'元/米',price:800},
+                {id:22,category:'掘进',project:'一类岩性-28钻上山、下山（12°≤坡度＜45°）-3.6*3.6-12.288㎡',unit:'元/米',price:800},
+                {id:23,category:'掘进',project:'二类岩性-28钻、光面爆破平巷（坡度＜8°）-2.6*2.6-6.278㎡',unit:'元/米',price:497},
+                {id:24,category:'掘进',project:'二类岩性-28钻、光面爆破平巷（坡度＜8°）-3.0*3.0-8.358㎡',unit:'元/米',price:517.36},
+                {id:25,category:'掘进',project:'二类岩性-28钻、光面爆破平巷（坡度＜8°）-3.2*3.0-8.874㎡',unit:'元/米',price:538},
+                {id:26,category:'掘进',project:'二类岩性-28钻、光面爆破平巷（坡度＜8°）-3.2*3.2-9.996㎡',unit:'元/米',price:582.88},
+                {id:27,category:'掘进',project:'二类岩性-28钻、光面爆破平巷（坡度＜8°）-3.6*3.6-12.288㎡',unit:'元/米',price:567},
+                {id:28,category:'掘进',project:'二类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-2.6*2.6-6.278㎡',unit:'元/米',price:519},
+                {id:29,category:'掘进',project:'二类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.0*3.0-8.358㎡',unit:'元/米',price:539.36},
+                {id:30,category:'掘进',project:'二类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.2*3.0-8.874㎡',unit:'元/米',price:560},
+                {id:31,category:'掘进',project:'二类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.2*3.2-9.996㎡',unit:'元/米',price:604.88},
+                {id:32,category:'掘进',project:'二类岩性-28钻、光面爆破斜坡道（8°≤坡度＜12°）-3.6*3.6-12.288㎡',unit:'元/米',price:644},
+                {id:33,category:'掘进',project:'二类岩性-28钻平巷（坡度＜8°）-2.6*2.6-6.278㎡',unit:'元/米',price:460},
+                {id:34,category:'掘进',project:'二类岩性-28钻平巷（坡度＜8°）-3.0*3.0-8.358㎡',unit:'元/米',price:477.36},
+                {id:35,category:'掘进',project:'二类岩性-28钻平巷（坡度＜8°）-3.2*3.0-8.874㎡',unit:'元/米',price:498},
+                {id:36,category:'掘进',project:'二类岩性-28钻平巷（坡度＜8°）-3.2*3.2-9.996㎡',unit:'元/米',price:542.88},
+                {id:37,category:'掘进',project:'二类岩性-28钻平巷（坡度＜8°）-3.6*3.6-12.288㎡',unit:'元/米',price:525},
+                {id:38,category:'掘进',project:'二类岩性-28钻斜坡道（8°≤坡度＜12°）-2.6*2.6-6.278㎡',unit:'元/米',price:480},
+                {id:39,category:'掘进',project:'二类岩性-28钻斜坡道（8°≤坡度＜12°）-3.0*3.0-8.358㎡',unit:'元/米',price:497.36},
+                {id:40,category:'掘进',project:'二类岩性-28钻斜坡道（8°≤坡度＜12°）-3.2*3.0-8.874㎡',unit:'元/米',price:518},
+                {id:41,category:'掘进',project:'二类岩性-28钻斜坡道（8°≤坡度＜12°）-3.2*3.2-9.996㎡',unit:'元/米',price:562.88},
+                {id:42,category:'掘进',project:'二类岩性-28钻斜坡道（8°≤坡度＜12°）-3.6*3.6-12.288㎡',unit:'元/米',price:595},
+                {id:43,category:'掘进',project:'二类岩性-28钻天井、地井、斜天井（坡度≥45°）-3.6*3.6-12.288㎡',unit:'元/米',price:685},
+                {id:44,category:'掘进',project:'二类岩性-28钻上山、下山（12°≤坡度＜45°）-3.6*3.6-12.288㎡',unit:'元/米',price:685},
+                {id:45,category:'掘进',project:'掘进台车（华泰）-单台单月凿岩进尺≤50米',unit:'元/米',price:360},
+                {id:46,category:'掘进',project:'掘进台车（华泰）-单台单月凿岩进尺超出50米部分',unit:'元/米',price:400},
+                {id:47,category:'掘进',project:'掘进台车（盖亚）-单台单月凿岩进尺≤60米',unit:'元/米',price:340},
+                {id:48,category:'掘进',project:'掘进台车（盖亚）-单台单月凿岩进尺超出60米部分',unit:'元/米',price:380},
+                {id:49,category:'采矿',project:'台车凿岩',unit:'元/米',price:8.5},
+                {id:50,category:'采矿',project:'90钻凿岩',unit:'元/米',price:9},
+                {id:51,category:'采矿',project:'90钻切割井凿岩',unit:'元/米',price:9},
+                {id:52,category:'采矿',project:'90钻打探孔眼',unit:'元/米',price:14.5},
+                {id:53,category:'采矿',project:'中深孔爆破',unit:'元/次',price:1200},
+                {id:54,category:'采矿',project:'下向孔潜孔钻凿岩',unit:'元/米',price:25},
+                {id:55,category:'采矿',project:'下向孔潜孔钻探孔',unit:'元/米',price:35},
+                {id:56,category:'铲运',project:'铲车出矿-铲车装5吨卡车',unit:'元/车',price:7.5},
+                {id:57,category:'铲运',project:'铲车出矿-铲车装8吨卡车',unit:'元/车',price:9},
+                {id:58,category:'铲运',project:'铲车出矿-铲车装12吨卡车',unit:'元/车',price:10.8},
+                {id:59,category:'铲运',project:'铲车出矿-铲车灌溜井',unit:'元/桶',price:4},
+                {id:60,category:'铲运',project:'铲车出矿-铲车装电机车',unit:'元/桶',price:4.5},
+                {id:61,category:'铲运',project:'遥控铲车出矿-铲车装8吨卡车',unit:'元/车',price:18},
+                {id:62,category:'铲运',project:'遥控铲车出矿-铲车装12吨卡车',unit:'元/车',price:21.6},
+                {id:63,category:'铲运',project:'遥控铲车出矿-铲车装电机车',unit:'元/桶',price:9},
+                {id:64,category:'铲运',project:'铲车出面-0米及以下中段-（S＜6.278）',unit:'元/米',price:80},
+                {id:65,category:'铲运',project:'铲车出面-0米及以下中段-（6.278≤S＜8.358）',unit:'元/米',price:100},
+                {id:66,category:'铲运',project:'铲车出面-0米及以下中段-（8.358≤S＜12）',unit:'元/米',price:120},
+                {id:67,category:'铲运',project:'铲车出面-0米及以下中段-（12≤S）',unit:'元/米',price:150},
+                {id:68,category:'铲运',project:'铲车出面-阳山、老系统-（S＜8.358）',unit:'元/米',price:40},
+                {id:69,category:'铲运',project:'铲车出面-阳山、老系统-（8.358≤S）',unit:'元/米',price:60},
+                {id:70,category:'铲运',project:'汽车出碴、出矿-12吨运矿卡车运距＜500m补贴（仅限二采区）',unit:'元/车',price:3},
+                {id:71,category:'铲运',project:'汽车出碴、出矿-运距＜500m',unit:'元/车',price:13},
+                {id:72,category:'铲运',project:'汽车出碴、出矿-500≤运距＜1000',unit:'元/车',price:19},
+                {id:73,category:'铲运',project:'汽车出碴、出矿-1000≤运距＜1500',unit:'元/车',price:25},
+                {id:74,category:'铲运',project:'汽车出碴、出矿-1500≤运距＜2000',unit:'元/车',price:31},
+                {id:75,category:'铲运',project:'汽车出碴、出矿-2000≤运距＜2500',unit:'元/车',price:37},
+                {id:76,category:'铲运',project:'汽车出碴、出矿-2500≤运距＜3000',unit:'元/车',price:43},
+                {id:77,category:'铲运',project:'汽车出碴、出矿-3000≤运距＜3500',unit:'元/车',price:49},
+                {id:78,category:'铲运',project:'汽车出碴、出矿-每增加500米运距补偿价格',unit:'元/车',price:6},
+                {id:79,category:'铲运',project:'二次转运-二次倒矿（碴）',unit:'元/吨',price:2.5},
+                {id:80,category:'铲运',project:'放漏斗',unit:'元/车',price:2},
+                {id:81,category:'铲运',project:'溜井口破大块-掘进面出面',unit:'元/米',price:65},
+                {id:82,category:'铲运',project:'溜井口破大块-铲车出矿',unit:'元/吨',price:2},
+                {id:83,category:'铲运',project:'电瓶车运输-小矿车',unit:'元/车',price:3},
+                {id:84,category:'铲运',project:'电瓶车运输-大矿车（1立方）',unit:'元/车',price:3.5},
+                {id:85,category:'铲运',project:'电瓶车运输-大矿车（1.3立方）',unit:'元/车',price:4.55},
+                {id:86,category:'铲运',project:'电瓶车运输-每增加 1000 米运距补偿价格',unit:'元/车',price:1},
+                {id:87,category:'其他',project:'人工假柱-（h≤5m）',unit:'元/米3',price:150},
+                {id:88,category:'其他',project:'人工假柱-（5＜h≤10m）',unit:'元/米3',price:170},
+                {id:89,category:'其他',project:'人工假柱-（h＞10m）',unit:'元/米3',price:200},
+                {id:90,category:'其他',project:'充填挡墙-全砂石料或部分砂石料采用井下废石',unit:'元/米3',price:380},
+                {id:91,category:'其他',project:'盲中段充填挡墙',unit:'元/米3',price:430},
+                {id:92,category:'其他',project:'浇筑支撑墙-钢筋混凝土支撑墙',unit:'元/米3',price:380},
+                {id:93,category:'其他',project:'砌筑密闭墙-水泥砖，厚度20cm',unit:'元/米2',price:60},
+                {id:94,category:'其他',project:'砌筑密闭墙-红砖，厚度24cm',unit:'元/米2',price:120},
+                {id:95,category:'其他',project:'路面硬化-人工作业',unit:'元/米3',price:170},
+                {id:96,category:'其他',project:'路面硬化-机械作业',unit:'元/米3',price:130},
+                {id:97,category:'其他',project:'浇筑水沟-单面，水泥C25砼浇筑',unit:'元/米',price:32},
+                {id:98,category:'其他',project:'浇筑水沟-双（三）面C25砼浇筑',unit:'元/米',price:48},
+                {id:99,category:'其他',project:'巷道喷浆',unit:'元/米3',price:420},
+                {id:100,category:'其他',project:'清理老窿渣-铲和运',unit:'元/米3',price:21.5},
+                {id:101,category:'其他',project:'碴场电耙或铲车平场地费用',unit:'元/米3',price:2.8},
+                {id:102,category:'掘进',project:'修窿补方-断面＜2.6*2.6刷大',unit:'元/米3',price:45},
+                {id:103,category:'掘进',project:'修窿补方-断面≥2.6*2.6刷大',unit:'元/米3',price:50},
+                {id:104,category:'掘进',project:'修窿补方-零星修窿补方',unit:'元/米3',price:45},
+                {id:105,category:'铲运',project:'铲运机刷帮出渣',unit:'元/米3',price:10},
+                {id:106,category:'铲运',project:'老系统30铲车刷帮出渣',unit:'元/米3',price:7.5},
+                {id:107,category:'其他',project:'沟槽开挖',unit:'元/米3',price:50},
+                {id:108,category:'其他',project:'吊管眼',unit:'元/个',price:11},
+                {id:109,category:'其他',project:'清理充填淤泥',unit:'元/米3',price:63},
+                {id:110,category:'其他',project:'杂工-临时性安排的工作',unit:'元/个',price:200},
+                {id:111,category:'支护',project:'28钻支护-锚杆支护',unit:'元/根',price:15},
+                {id:112,category:'支护',project:'28钻支护-挂铁丝网护顶',unit:'元/张',price:18},
+                {id:113,category:'支护',project:'28钻支护扶钻工-锚杆支护',unit:'元/根',price:5},
+                {id:114,category:'支护',project:'28钻支护扶钻工-挂铁丝网护顶',unit:'元/张',price:7},
+                {id:115,category:'支护',project:'锚索支护-锚索5米，单个作业点施工数量≤3根',unit:'元/根',price:180},
+                {id:116,category:'支护',project:'锚索支护-锚索5米，单个作业点施工数量≥4根',unit:'元/根',price:150},
+                {id:117,category:'支护',project:'锚索支护-锚索5米以上部分，每米增加价格',unit:'元/米',price:20},
+                {id:118,category:'其他',project:'扶钻工-90钻、锚索',unit:'元/天',price:220},
+                {id:119,category:'扣款',project:'硝铵炸药',unit:'公斤',price:-5.5},
+                {id:120,category:'扣款',project:'乳化炸药',unit:'公斤',price:-5.5},
+                {id:121,category:'扣款',project:'电子雷管-4米',unit:'发',price:-2.5},
+                {id:122,category:'扣款',project:'电子雷管-6米',unit:'发',price:-2.8},
+                {id:123,category:'扣款',project:'电子雷管-15米',unit:'发',price:-5},
+                {id:124,category:'扣款',project:'导爆索',unit:'米',price:-2},
+                {id:125,category:'扣款',project:'连接器',unit:'只',price:-0.2},
+                {id:126,category:'扣款',project:'起爆弹壳',unit:'只',price:-2.5},
+                {id:127,category:'扣款',project:'钎头-32-40',unit:'只',price:-25},
+                {id:128,category:'扣款',project:'钎杆',unit:'米',price:-55},
+                {id:129,category:'扣款',project:'钻机配件',unit:'元',price:-1}
+                ];
+            }
+        }
+
+        // 地点管理
+        function renderWorkLocationSelect(){
+            const sel = document.getElementById('workLocation');
+            sel.innerHTML = "<option value=''>请选择地点</option>";
+            appData.locationList.forEach(loc=>{
+                const opt = document.createElement('option');
+                opt.value = loc; opt.innerText = loc;
+                sel.appendChild(opt);
+            });
+        }
+        function renderLocationManageList(){
+            const box = document.getElementById('locationListBox');
+            if(appData.locationList.length === 0){
+                box.innerHTML = '<div class="p-3 text-center text-gray-500">暂无地点数据</div>';
+            }else{
+                box.innerHTML = appData.locationList.map((item,idx)=>`
+                    <div class="flex justify-between items-center px-3 py-2 border-b">
+                        <span class="text-sm">${escapeHtml(item)}</span>
+                        <div class="flex gap-2">
+                            <button class="text-sm text-primary edit-loc" data-idx="${idx}"><i class="fas fa-edit"></i></button>
+                            <button class="text-sm text-danger del-loc" data-idx="${idx}"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>`).join('');
+            }
+            document.querySelectorAll('.edit-loc').forEach(el=>{
+                el.onclick = ()=>{
+                    const idx = parseInt(el.dataset.idx);
+                    document.getElementById('newLocationName').value = appData.locationList[idx];
+                    document.getElementById('newLocationName').dataset.editIdx = idx;
+                };
+            });
+            document.querySelectorAll('.del-loc').forEach(el=>{
+                el.onclick = ()=>{
+                    if(!confirm('确定删除该地点？')) return;
+                    const idx = parseInt(el.dataset.idx);
+                    appData.locationList.splice(idx,1);
+                    saveData();
+                    renderLocationManageList();
+                    renderWorkLocationSelect();
+                    updateSummary();
+                };
+            });
+        }
+        function addOrEditLocation(){
+            const val = document.getElementById('newLocationName').value.trim();
+            const editIdx = document.getElementById('newLocationName').dataset.editIdx;
+            if(!val) return showToast('请输入地点名称','error');
+            if(appData.locationList.includes(val)) return showToast('地点已存在','error');
+            if(editIdx){
+                appData.locationList[editIdx] = val;
+            }else{
+                appData.locationList.push(val);
+            }
+            document.getElementById('newLocationName').value = '';
+            document.getElementById('newLocationName').dataset.editIdx = '';
+            saveData();
+            renderLocationManageList();
+            renderWorkLocationSelect();
+            updateSummary();
+            showToast('地点保存成功');
+        }
+
+        // 弹窗控制
+        function closeAllModals(){
+            document.querySelectorAll('.fixed.bg-black\\/50').forEach(m=>m.classList.add('hidden'));
+        }
+        function closeDetailModal(){
+            document.getElementById('detailModal').classList.add('hidden');
+            currentDetailGroup = null;
+        }
+        function openDetailModal(groupKey, list){
+            currentDetailGroup = groupKey;
+            const box = document.getElementById('detailListBox');
+            if(list.length === 0){
+                box.innerHTML = '<div class="text-center text-gray-500 py-4">暂无明细数据</div>';
+            }else{
+                let html = `<table class="min-w-full border">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="table-header text-center">员工姓名</th>
+                            <th class="table-header text-center">工作地点</th>
+                            <th class="table-header text-center">工作量</th>
+                            <th class="table-header text-center">金额</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+                list.forEach(item=>{
+                    html += `
+                    <tr>
+                        <td class="table-cell text-center">${escapeHtml(item.empName)}</td>
+                        <td class="table-cell text-center">${escapeHtml(item.location||"无")}</td>
+                        <td class="table-cell text-center">${item.quantity.toFixed(4)}</td>
+                        <td class="table-cell text-center">¥${item.amount.toFixed(2)}</td>
+                    </tr>`;
+                });
+                html += `</tbody></table>`;
+                box.innerHTML = html;
+            }
+            document.getElementById('detailModal').classList.remove('hidden');
+        }
+
+        // 员工搜索
+        function openSearchModal(){
+            document.getElementById('searchModal').classList.remove('hidden');
+            document.getElementById('searchInput').value = '';
+            document.getElementById('searchResult').innerHTML = '';
+        }
+        function doSearch(){
+            const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+            const res = document.getElementById('searchResult');
+            if(!kw){
+                res.innerHTML='<div class="p-3 text-center text-gray-500">请输入员工姓名</div>';
+                return;
+            }
+            const matchEmployees = appData.employees.filter(emp => emp.name.toLowerCase().includes(kw));
+            if(matchEmployees.length === 0){
+                res.innerHTML = '<div class="p-3 text-center text-gray-500">未找到该员工</div>';
+                return;
+            }
+            let html = '';
+            matchEmployees.forEach(emp => {
+                html += `
+                <div class="p-3 border-b hover:bg-gray-50 cursor-pointer employee-search-item" data-emp-id="${emp.id}">
+                    <div class="font-medium">${highlightText(emp.name, kw)}</div>
+                    <div class="text-xs text-gray-500 mt-1">点击跳转到员工卡片</div>
+                </div>`;
+            });
+            res.innerHTML = html;
+            document.querySelectorAll('.employee-search-item').forEach(item => {
+                item.onclick = () => jumpToEmployeeCard(item.dataset.empId);
+            });
+        }
+        function jumpToEmployeeCard(empId){
+            closeAllModals();
+            const cards = document.querySelectorAll('#employeeContainer > div');
+            for(let card of cards){
+                const editBtn = card.querySelector(`button[onclick*="openEmployeeModal(${empId})"]`);
+                if(editBtn){
+                    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    card.classList.add('employee-card-highlight');
+                    setTimeout(() => card.classList.remove('employee-card-highlight'), 1500);
+                    showToast('已找到员工');
+                    break;
+                }
+            }
+        }
+
+        // 员工操作
+        function openEmployeeModal(id=null){
+            document.getElementById('employeeForm').reset();
+            document.getElementById('employeeId').value = '';
+            document.getElementById('employeeModalTitle').innerText = '新增员工';
+            if(id){
+                const emp = appData.employees.find(x=>x.id===id);
+                if(emp){
+                    document.getElementById('employeeId').value = id;
+                    document.getElementById('employeeName').value = emp.name;
+                    document.getElementById('employeeModalTitle').innerText = '编辑员工';
+                }
+            }
+            document.getElementById('employeeModal').classList.remove('hidden');
+        }
+        function saveEmployee(){
+            const id = document.getElementById('employeeId').value;
+            const name = document.getElementById('employeeName').value.trim();
+            if(!name) return showToast('请输入姓名','error');
+            if(id){
+                const emp = appData.employees.find(x=>x.id===parseInt(id));
+                emp.name = name;
+            }else{
+                globalIdCounter ++;
+                appData.employees.push({
+                    id: globalIdCounter,
+                    name: name,
+                    projects: []
+                });
+            }
+            saveData();
+            renderEmployeeCards();
+            updateSummary();
+            closeAllModals();
+            showToast('保存成功');
+        }
+        function deleteEmployee(id){
+            if(!confirm('确定删除该员工？')) return;
+            appData.employees = appData.employees.filter(x=>x.id !== id);
+            saveData();
+            renderEmployeeCards();
+            updateSummary();
+            showToast('删除成功');
+        }
+
+        // 项目操作
+        function openProjectModal(empId, projId=null){
+            document.getElementById('projectForm').reset();
+            document.getElementById('projectUnit').value = '';
+            document.getElementById('projectPrice').value = '';
+            document.getElementById('projectName').innerHTML = '<option value="">请先选择分类</option>';
+            document.getElementById('employeeIdForProject').value = empId;
+            renderWorkLocationSelect();
+            if(projId){
+                const emp = appData.employees.find(x=>x.id===empId);
+                const proj = emp.projects.find(x=>x.id===projId);
+                document.getElementById('projectId').value = projId;
+                document.getElementById('projectCategory').value = proj.category;
+                document.getElementById('workLocation').value = proj.location;
+                populateProjectNames(proj.category, proj.projectId);
+                document.getElementById('projectQuantity').value = proj.quantity;
+            }else{
+                document.getElementById('projectId').value = '';
+            }
+            document.getElementById('projectModal').classList.remove('hidden');
+        }
+        function populateProjectNames(category, selectedId=null){
+            const sel = document.getElementById('projectName');
+            sel.innerHTML = '<option value="">请先选择分类</option>';
+            appData.projectStandards.filter(x=>x.category===category).forEach(p=>{
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.innerText = p.project;
+                if(selectedId == p.id) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            if(selectedId){
+                const p = appData.projectStandards.find(x=>x.id===selectedId);
+                document.getElementById('projectUnit').value = p.unit;
+                document.getElementById('projectPrice').value = p.price;
+            }
+        }
+        function projectSelected(){
+            const id = document.getElementById('projectName').value;
+            if(!id){
+                document.getElementById('projectUnit').value = '';
+                document.getElementById('projectPrice').value = '';
+                return;
+            }
+            const p = appData.projectStandards.find(x=>x.id===parseInt(id));
+            document.getElementById('projectUnit').value = p.unit;
+            document.getElementById('projectPrice').value = p.price;
+        }
+        function saveProject(){
+            const empId = parseInt(document.getElementById('employeeIdForProject').value);
+            const projId = document.getElementById('projectId').value;
+            const cat = document.getElementById('projectCategory').value;
+            const loc = document.getElementById('workLocation').value;
+            const stdId = parseInt(document.getElementById('projectName').value);
+            const qty = parseFloat(document.getElementById('projectQuantity').value);
+            if(!cat) return showToast('请选择项目分类','error');
+            if(!loc) return showToast('请选择工作地点','error');
+            if(!stdId) return showToast('请选择项目名称','error');
+            if(isNaN(qty) || qty <= 0) return showToast('请输入有效的工作量','error');
+            const std = appData.projectStandards.find(x=>x.id===stdId);
+            const amount = qty * std.price;
+            const emp = appData.employees.find(x=>x.id===empId);
+            globalIdCounter ++;
+            const projectData = {
+                id: projId ? parseInt(projId) : globalIdCounter,
+                projectId: stdId,
+                category: cat,
+                project: std.project,
+                unit: std.unit,
+                price: std.price,
+                quantity: qty,
+                amount: amount,
+                location: loc
+            };
+            if(projId){
+                emp.projects = emp.projects.map(p=>p.id===parseInt(projId) ? projectData : p);
+            }else{
+                emp.projects.push(projectData);
+            }
+            saveData();
+            renderEmployeeCards();
+            updateSummary();
+            closeAllModals();
+            showToast('保存成功');
+        }
+        function deleteProject(empId, projId){
+            const emp = appData.employees.find(x=>x.id===empId);
+            emp.projects = emp.projects.filter(x=>x.id !== projId);
+            saveData();
+            renderEmployeeCards();
+            updateSummary();
+            showToast('删除成功');
+        }
+
+        // 项目标准管理
+        function openManageProjectsModal(){
+            renderManageProjectsTable();
+            document.getElementById('manageProjectsModal').classList.remove('hidden');
+        }
+        function openEditProjectStandardModal(id=null){
+            document.getElementById('editProjectStandardForm').reset();
+            document.getElementById('editProjectId').value = '';
+            if(id){
+                const p = appData.projectStandards.find(x=>x.id===id);
+                document.getElementById('editProjectId').value = id;
+                document.getElementById('editProjectCategory').value = p.category;
+                document.getElementById('editProjectName').value = p.project;
+                document.getElementById('editProjectUnit').value = p.unit;
+                document.getElementById('editProjectPrice').value = p.price;
+            }
+            document.getElementById('editProjectStandardModal').classList.remove('hidden');
+        }
+        function saveProjectStandard(){
+            const id = document.getElementById('editProjectId').value;
+            const cat = document.getElementById('editProjectCategory').value;
+            const name = document.getElementById('editProjectName').value.trim();
+            const unit = document.getElementById('editProjectUnit').value.trim();
+            const price = parseFloat(document.getElementById('editProjectPrice').value);
+            if(!cat || !name || !unit || isNaN(price) || price < 0){
+                return showToast('请填写完整信息','error');
+            }
+            const data = {
+                id: id ? parseInt(id) : ++globalIdCounter,
+                category: cat,
+                project: name,
+                unit: unit,
+                price: price
+            };
+            if(id){
+                appData.projectStandards = appData.projectStandards.map(p=>p.id===parseInt(id) ? data : p);
+                const sid = parseInt(id);
+                appData.employees.forEach(emp=>{
+                    emp.projects.forEach(proj=>{
+                        if(proj.projectId === sid){
+                            proj.project = name;
+                            proj.unit = unit;
+                            proj.price = price;
+                            proj.amount = proj.quantity * price;
+                        }
+                    });
+                });
+            }else{
+                appData.projectStandards.push(data);
+            }
+            saveData();
+            renderManageProjectsTable();
+            renderEmployeeCards();
+            updateSummary();
+            closeAllModals();
+            showToast(id ? '项目更新成功' : '项目新增成功');
+        }
+        function deleteProjectStandard(id){
+            if(!confirm('确定删除该项目标准？')) return;
+            appData.projectStandards = appData.projectStandards.filter(x=>x.id !== id);
+            saveData();
+            renderManageProjectsTable();
+            renderEmployeeCards();
+            updateSummary();
+            showToast('删除成功');
+        }
+        function renderManageProjectsTable(category='all', kw=''){
+            const body = document.getElementById('manageProjectsTableBody');
+            let list = appData.projectStandards;
+            if(category !== 'all') list = list.filter(x=>x.category === category);
+            if(kw) list = list.filter(x=>x.project.includes(kw));
+            if(list.length === 0){
+                body.innerHTML = '<tr><td colspan="5" class="table-cell text-center text-gray-500">无数据</td>';
+            }else{
+                body.innerHTML = list.map(p=>`
+                <tr>
+                    <td class="table-cell">${escapeHtml(p.project)}</td>
+                    <td class="table-cell text-center">${p.unit}</td>
+                    <td class="table-cell text-center">¥${p.price.toFixed(2)}</td>
+                    <td class="table-cell text-center">${p.category}</td>
+                    <td class="table-cell text-center">
+                        <button onclick="openEditProjectStandardModal(${p.id})" class="text-primary mr-2"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteProjectStandard(${p.id})" class="text-danger"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>`).join('');
+            }
+        }
+        function switchManageProjectTab(cate){
+            document.querySelectorAll('.manage-project-tab').forEach(tab=>{
+                const act = tab.dataset.category === cate;
+                tab.classList.toggle('bg-primary', act);
+                tab.classList.toggle('text-white', act);
+            });
+            renderManageProjectsTable(cate, document.getElementById('projectSearch').value);
+        }
+        function filterProjects(kw){
+            const cur = document.querySelector('.manage-project-tab.bg-primary')?.dataset.category || 'all';
+            renderManageProjectsTable(cur, kw);
+        }
+
+        // 渲染与汇总
+        function renderEmployeeCards(){
+            const container = document.getElementById('employeeContainer');
+            if(appData.employees.length === 0){
+                container.innerHTML = '<div class="col-span-full text-center py-12 text-gray-500"><i class="fas fa-users text-4xl mb-2"></i><p>暂无员工</p></div>';
+                return;
+            }
+            container.innerHTML = appData.employees.map(emp=>{
+                const total = emp.projects.reduce((s,p)=> s + p.amount, 0);
+                return `
+                <div class="bg-white rounded-lg shadow border overflow-hidden">
+                    <div class="p-4 border-b flex justify-between">
+                        <h3 class="font-semibold">${emp.name}</h3>
+                        <div class="space-x-2">
+                            <button onclick="openEmployeeModal(${emp.id})" class="text-primary"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteEmployee(${emp.id})" class="text-danger"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <div class="flex justify-between mb-3">
+                            <span>总金额：</span>
+                            <span class="text-success font-bold">¥${total.toFixed(2)}</span>
+                        </div>
+                        <button onclick="openProjectModal(${emp.id})" class="btn-primary w-full text-sm mb-3">+ 新增项目</button>
+                        <div class="max-h-60 overflow-y-auto space-y-2">
+                            ${emp.projects.map(p=>`
+                            <div class="bg-gray-50 p-3 flex justify-between items-center">
+                                <div class="flex-1 min-w-0">
+                                    <div class="text-sm truncate" title="${escapeHtml(p.project)}">${escapeHtml(p.project)}</div>
+                                    <div class="text-xs text-gray-500">${p.unit} · ${p.price.toFixed(2)} · 地点：${escapeHtml(p.location||"无")}</div>
+                                </div>
+                                <div class="text-right mx-2">
+                                    <div>${p.quantity.toFixed(4)}</div>
+                                    <div class="text-success">¥${p.amount.toFixed(2)}</div>
+                                </div>
+                                <div>
+                                    <button onclick="deleteProject(${emp.id},${p.id})" class="text-danger text-xs"><i class="fas fa-trash"></i></button>
+                                </div>
+                            </div>`).join('')}
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+        function updateSummary(){
+            const bodyDom = document.getElementById('summaryTableBody');
+            const all = [];
+            appData.employees.forEach(emp=>{
+                emp.projects.forEach(p=>{
+                    all.push({ ...p, empName: emp.name });
+                });
+            });
+            let groupMap = {};
+            let filterAll = appData.activeCategory === 'all' ? all : all.filter(p=>p.category === appData.activeCategory);
+            filterAll.forEach(p=>{
+                const key = p.project;
+                if(!groupMap[key]){
+                    groupMap[key] = {
+                        name: p.project, unit: p.unit, price: p.price,
+                        totalQty: 0, totalAmt: 0, list: []
+                    };
+                }
+                groupMap[key].totalQty += p.quantity;
+                groupMap[key].totalAmt += p.amount;
+                groupMap[key].list.push(p);
+            });
+            const list = Object.values(groupMap);
+            if(list.length === 0){
+                bodyDom.innerHTML = `<tr><td colspan="6" class="table-cell text-center text-gray-500">暂无数据</td>`;
+            }else{
+                bodyDom.innerHTML = list.map(item=>`
+                <tr>
+                    <td class="table-cell text-left">${escapeHtml(item.name)}</td>
+                    <td class="table-cell text-center">${item.unit||'-'}</td>
+                    <td class="table-cell text-center">¥${item.price.toFixed(2)}</td>
+                    <td class="table-cell text-center">${item.totalQty.toFixed(4)}</td>
+                    <td class="table-cell text-center">¥${item.totalAmt.toFixed(2)}</td>
+                    <td class="table-cell text-center">
+                        <button class="btn-primary text-xs view-detail-btn" data-key="${item.name}">查看明细</button>
+                    </td>
+                </tr>`).join('');
+                document.querySelectorAll('.view-detail-btn').forEach(btn=>{
+                    btn.onclick = function(){
+                        const key = this.dataset.key;
+                        openDetailModal(key, groupMap[key].list);
+                    };
+                });
+            }
+            const totalAmtSum = all.reduce((s,p)=>s+p.amount,0);
+            document.getElementById('totalProjects').innerText = list.length;
+            document.getElementById('totalEmployees').innerText = appData.employees.length;
+            document.getElementById('totalAmount').innerText = `¥${totalAmtSum.toFixed(2)}`;
+            updateTimeDisplay();
+        }
+
+        // 分类切换
+        function switchCategoryTab(cate){
+            appData.activeCategory = cate;
+            document.querySelectorAll('.category-tab').forEach(tab=>{
+                const act = tab.dataset.category === cate;
+                tab.classList.toggle('border-primary', act);
+                tab.classList.toggle('text-primary', act);
+                tab.classList.toggle('font-medium', act);
+                tab.classList.toggle('border-transparent', !act);
+                tab.classList.toggle('text-gray-500', !act);
+            });
+            updateSummary();
+        }
+
+        // 导出Excel（优化：弹出保存路径选择框）
+        async function exportExcel(){
+            if(appData.employees.length === 0){
+                showToast('暂无数据可导出','error');
+                return;
+            }
+            try {
+                // 构造导出数据
+                const exportData = [];
+                appData.employees.forEach(emp=>{
+                    emp.projects.forEach(p=>{
+                        exportData.push({
+                            员工姓名: emp.name,
+                            项目分类: p.category,
+                            项目名称: p.project,
+                            单位: p.unit,
+                            单价: p.price,
+                            工作量: p.quantity,
+                            金额: p.amount,
+                            工作地点: p.location
+                        });
+                    });
+                });
+                // 生成工作表
+                const ws = XLSX.utils.json_to_sheet(exportData);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "计件工资数据");
+                // 转换为blob
+                const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                const blob = new Blob([wbout], { type: 'application/octet-stream' });
+                const fileName = `计件工资_${new Date().toLocaleDateString()}.xlsx`;
+
+                // 优先使用文件保存选择器（支持选择路径）
+                if (window.showSaveFilePicker) {
+                    const fileHandle = await window.showSaveFilePicker({
+                        suggestedName: fileName,
+                        types: [{
+                            description: 'Excel文件',
+                            accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] }
+                        }]
+                    });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                } else {
+                    // 兼容不支持的浏览器
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = fileName;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                }
+                showToast('导出成功');
+            } catch (err) {
+                console.error(err);
+                showToast('导出失败','error');
+            }
+        }
+
+        // 导入Excel
+        function importExcel(e){
+            const file = e.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e){
+                try{
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, {type:'array'});
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(ws);
+                    if(jsonData.length === 0){
+                        showToast('表格无数据','error');
+                        return;
+                    }
+                    // 按员工姓名分组，重构标准数据结构
+                    const employeeMap = {};
+                    jsonData.forEach(row => {
+                        const empName = row['员工姓名'] || '';
+                        if(!empName) return;
+                        if(!employeeMap[empName]){
+                            globalIdCounter++;
+                            employeeMap[empName] = {
+                                id: globalIdCounter,
+                                name: empName,
+                                projects: []
+                            };
+                        }
+                        const projData = {
+                            id: ++globalIdCounter,
+                            projectId: 0,
+                            category: row['项目分类'] || '',
+                            project: row['项目名称'] || '',
+                            unit: row['单位'] || '',
+                            price: parseFloat(row['单价']) || 0,
+                            quantity: parseFloat(row['工作量']) || 0,
+                            amount: parseFloat(row['金额']) || 0,
+                            location: row['工作地点'] || ''
+                        };
+                        employeeMap[empName].projects.push(projData);
+                    });
+                    // 替换系统数据
+                    appData.employees = Object.values(employeeMap);
+                    saveData();
+                    renderEmployeeCards();
+                    updateSummary();
+                    showToast('导入数据成功','success');
+                }catch(err){
+                    console.error(err);
+                    showToast('导入失败，文件格式错误','error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // 重置数据
+        function resetAllData(){
+            if(!confirm('确定重置所有数据？此操作不可恢复！')) return;
+            appData.employees = [];
+            appData.locationList = ["-9m327线","-8m331线","-168m329线","-167m325线","-167m329线","-166m329线","-96m313线"];
+            loadProjectStandards();
+            saveData();
+            renderEmployeeCards();
+            updateSummary();
+            showToast('数据已重置');
+        }
+
+        // 事件绑定
+        function bindEvents(){
+            // 关闭弹窗
+            document.querySelectorAll('.close-modal').forEach(btn=>{
+                btn.addEventListener('click', closeAllModals);
+            });
+            document.querySelectorAll('.close-detail-modal').forEach(btn=>{
+                btn.addEventListener('click', closeDetailModal);
+            });
+            document.querySelector('.close-location-modal').addEventListener('click', ()=>{
+                document.getElementById('locationManageModal').classList.add('hidden');
+            });
+
+            // 顶部按钮
+            document.getElementById('btnAddEmployee').addEventListener('click', ()=>openEmployeeModal());
+            document.getElementById('btnExportExcel').addEventListener('click', exportExcel);
+            document.getElementById('fileImport').addEventListener('change', importExcel);
+            document.getElementById('btnSearch').addEventListener('click', openSearchModal);
+            document.getElementById('btnResetData').addEventListener('click', resetAllData);
+            document.getElementById('btnAddProject').addEventListener('click', openManageProjectsModal);
+
+            // 表单提交
+            document.getElementById('employeeForm').addEventListener('submit', (e)=>{
+                e.preventDefault();
+                saveEmployee();
+            });
+            document.getElementById('projectForm').addEventListener('submit', (e)=>{
+                e.preventDefault();
+                saveProject();
+            });
+            document.getElementById('editProjectStandardForm').addEventListener('submit', (e)=>{
+                e.preventDefault();
+                saveProjectStandard();
+            });
+
+            // 分类切换
+            document.querySelectorAll('.category-tab').forEach(tab=>{
+                tab.addEventListener('click', ()=>switchCategoryTab(tab.dataset.category));
+            });
+
+            // 项目管理分类
+            document.querySelectorAll('.manage-project-tab').forEach(tab=>{
+                tab.addEventListener('click', ()=>switchManageProjectTab(tab.dataset.category));
+            });
+
+            // 项目选择
+            document.getElementById('projectCategory').addEventListener('change', ()=>{
+                populateProjectNames(document.getElementById('projectCategory').value);
+            });
+            document.getElementById('projectName').addEventListener('change', projectSelected);
+
+            // 搜索
+            document.getElementById('searchInput').addEventListener('input', doSearch);
+            document.getElementById('projectSearch').addEventListener('input', (e)=>filterProjects(e.target.value));
+
+            // 地点管理
+            document.getElementById('goLocationManage').addEventListener('click', ()=>{
+                closeAllModals();
+                renderLocationManageList();
+                document.getElementById('locationManageModal').classList.remove('hidden');
+            });
+            document.getElementById('addNewLocationBtn').addEventListener('click', addOrEditLocation);
+
+            // 新增项目标准
+            document.getElementById('btnAddNewProjectStandard').addEventListener('click', ()=>openEditProjectStandardModal());
+        }
+
+        // 初始化
+        window.onload = function(){
+            loadProjectStandards();
+            loadSavedData();
+            bindEvents();
+            updateSummary();
+        }
+    </script>
+</body>
+</html>
